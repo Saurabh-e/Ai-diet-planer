@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import '../styles/ResultsPage.css';
 
@@ -9,6 +9,23 @@ const ResultsPage = () => {
   const [loading, setLoading] = useState(true);
   const [formData, setFormData] = useState(null);
   const [activeDay, setActiveDay] = useState(1);
+
+  const generateDietPlan = useCallback((data) => {
+    // Simulate API call - Replace with actual backend call
+    setTimeout(() => {
+      const plan = {
+        summary: {
+          bmi: (data.weight / ((data.height / 100) ** 2)).toFixed(1),
+          dailyCalories: calculateCalories(data),
+          macros: calculateMacros(data),
+          goal: data.goal,
+        },
+        days: generateWeekPlan(data),
+      };
+      setDietPlan(plan);
+      setLoading(false);
+    }, 1500);
+  }, []);
 
   useEffect(() => {
     // Get form data from location state or sessionStorage
@@ -25,24 +42,7 @@ const ResultsPage = () => {
 
     setFormData(data);
     generateDietPlan(data);
-  }, [location.state, navigate]);
-
-  const generateDietPlan = (data) => {
-    // Simulate API call - Replace with actual backend call
-    setTimeout(() => {
-      const plan = {
-        summary: {
-          bmi: (data.weight / ((data.height / 100) ** 2)).toFixed(1),
-          dailyCalories: calculateCalories(data),
-          macros: calculateMacros(data),
-          goal: data.goal,
-        },
-        days: generateWeekPlan(data),
-      };
-      setDietPlan(plan);
-      setLoading(false);
-    }, 1500);
-  };
+  }, [location.state, navigate, generateDietPlan]);
 
   const calculateCalories = (data) => {
     // Harris-Benedict equation

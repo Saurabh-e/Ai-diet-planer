@@ -1,8 +1,6 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
 
 const HeroSection = () => {
-  const navigate = useNavigate();
 
   const handleStartPlan = () => {
     document.getElementById('planner')?.scrollIntoView({ behavior: 'smooth' });
