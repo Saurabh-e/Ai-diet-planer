@@ -10,42 +10,7 @@ const ResultsPage = () => {
   const [formData, setFormData] = useState(null);
   const [activeDay, setActiveDay] = useState(1);
 
-  const generateDietPlan = useCallback((data) => {
-    // Simulate API call - Replace with actual backend call
-    setTimeout(() => {
-      const plan = {
-        summary: {
-          bmi: (data.weight / ((data.height / 100) ** 2)).toFixed(1),
-          dailyCalories: calculateCalories(data),
-          macros: calculateMacros(data),
-          goal: data.goal,
-        },
-        days: generateWeekPlan(data),
-      };
-      setDietPlan(plan);
-      setLoading(false);
-    }, 1500);
-  }, []);
-
-  useEffect(() => {
-    // Get form data from location state or sessionStorage
-    let data = location.state;
-    if (!data) {
-      const stored = sessionStorage.getItem('dietFormData');
-      data = stored ? JSON.parse(stored) : null;
-    }
-
-    if (!data) {
-      navigate('/');
-      return;
-    }
-
-    setFormData(data);
-    generateDietPlan(data);
-  }, [location.state, navigate, generateDietPlan]);
-
-  const calculateCalories = (data) => {
-    // Harris-Benedict equation
+  const calculateCalories = useCallback((data) => {
     let bmr;
     if (data.gender === 'male') {
       bmr = 88.362 + 13.397 * data.weight + 4.799 * data.height - 5.677 * data.age;
@@ -53,19 +18,17 @@ const ResultsPage = () => {
       bmr = 447.593 + 9.247 * data.weight + 3.098 * data.height - 4.33 * data.age;
     }
 
-    // Apply activity factor and goal adjustment
-    let tdee = bmr * 1.55; // Assuming moderate activity
-    
+    let tdee = bmr * 1.55; // moderate activity
     if (data.goal === 'weight_loss') {
-      tdee *= 0.85; // 15% deficit
+      tdee *= 0.85;
     } else if (data.goal === 'muscle_gain') {
-      tdee *= 1.1; // 10% surplus
+      tdee *= 1.1;
     }
 
     return Math.round(tdee);
-  };
+  }, []);
 
-  const calculateMacros = (data) => {
+  const calculateMacros = useCallback((data) => {
     const calories = calculateCalories(data);
     let proteinRatio = 0.3;
     let carbRatio = 0.45;
@@ -86,37 +49,9 @@ const ResultsPage = () => {
       carbs: Math.round((calories * carbRatio) / 4),
       fats: Math.round((calories * fatRatio) / 9),
     };
-  };
+  }, [calculateCalories]);
 
-  const generateWeekPlan = (data) => {
-    const meals = [
-      {
-        name: 'Breakfast',
-        options: generateMealOptions('breakfast', data),
-      },
-      {
-        name: 'Lunch',
-        options: generateMealOptions('lunch', data),
-      },
-      {
-        name: 'Snack',
-        options: generateMealOptions('snack', data),
-      },
-      {
-        name: 'Dinner',
-        options: generateMealOptions('dinner', data),
-      },
-    ];
-
-    const daysOfWeek = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-    return daysOfWeek.map((day, index) => ({
-      day,
-      dayNumber: index + 1,
-      meals: meals,
-    }));
-  };
-
-  const generateMealOptions = (mealType, data) => {
+  const generateMealOptions = useCallback((mealType) => {
     const baseOptions = {
       breakfast: [
         { name: 'Oatmeal with Berries', cals: 350, protein: 12, carbs: 55, fats: 8 },
@@ -141,12 +76,68 @@ const ResultsPage = () => {
     };
 
     return baseOptions[mealType] || [];
-  };
+  }, []);
+
+  const generateWeekPlan = useCallback(() => {
+    const meals = [
+      { name: 'Breakfast', options: generateMealOptions('breakfast') },
+      { name: 'Lunch', options: generateMealOptions('lunch') },
+      { name: 'Snack', options: generateMealOptions('snack') },
+      { name: 'Dinner', options: generateMealOptions('dinner') },
+    ];
+
+    const daysOfWeek = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    return daysOfWeek.map((day, index) => ({
+      day,
+      dayNumber: index + 1,
+      meals,
+    }));
+  }, [generateMealOptions]);
+
+  const generateDietPlan = useCallback((data) => {
+    setLoading(true);
+    // simulate async generation
+    setTimeout(() => {
+      const plan = {
+        summary: {
+          bmi: (data.weight / ((data.height / 100) ** 2)).toFixed(1),
+          dailyCalories: calculateCalories(data),
+          macros: calculateMacros(data),
+          goal: data.goal,
+        },
+        days: generateWeekPlan(),
+      };
+      setDietPlan(plan);
+      setLoading(false);
+      // ensure activeDay is within bounds
+      setActiveDay((prev) => {
+        const max = plan.days.length || 7;
+        return prev > max ? max : prev;
+      });
+    }, 1500);
+  }, [calculateCalories, calculateMacros, generateWeekPlan]);
+
+  useEffect(() => {
+    let data = location.state;
+    if (!data) {
+      const stored = sessionStorage.getItem('dietFormData');
+      data = stored ? JSON.parse(stored) : null;
+    }
+
+    if (!data) {
+      navigate('/');
+      return;
+    }
+
+    setFormData(data);
+    generateDietPlan(data);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location, navigate, generateDietPlan]);
 
   if (loading) {
     return (
       <div className="results-loading">
-        <div className="spinner"></div>
+        <div className="spinner" />
         <p>Generating your personalized diet plan...</p>
       </div>
     );
@@ -160,7 +151,7 @@ const ResultsPage = () => {
     );
   }
 
-  const currentDayPlan = dietPlan.days[activeDay - 1];
+  const currentDayPlan = dietPlan.days[Math.max(0, Math.min(activeDay - 1, dietPlan.days.length - 1))];
 
   return (
     <div className="results-container">
@@ -229,67 +220,31 @@ const ResultsPage = () => {
                   <div key={optIndex} className="meal-option">
                     <h4>{option.name}</h4>
                     <div className="meal-macros">
-                      <span>🔥 {option.cals} kcal</span>
-                      <span>💪 {option.protein}g P</span>
-                      <span>🌾 {option.carbs}g C</span>
-                      <span>🧈 {option.fats}g F</span>
+                      <span>{option.cals} kcal</span>
+                      <span>{option.protein}g P</span>
+                      <span>{option.carbs}g C</span>
+                      <span>{option.fats}g F</span>
                     </div>
+                    <button
+                      className="btn-primary"
+                      onClick={() => {
+                        // example action: copy selection to clipboard or save to session
+                        const saved = sessionStorage.getItem('selectedMeals') || '[]';
+                        const arr = JSON.parse(saved);
+                        arr.push({ day: currentDayPlan.day, meal: meal.name, option: option.name });
+                        sessionStorage.setItem('selectedMeals', JSON.stringify(arr));
+                        // optional feedback
+                        alert(`${option.name} added to your selections for ${currentDayPlan.day} (${meal.name}).`);
+                      }}
+                    >
+                      Select
+                    </button>
                   </div>
                 ))}
               </div>
             </div>
           ))}
         </div>
-      </div>
-
-      {/* Macro Chart */}
-      <div className="card macro-chart">
-        <h3>Macronutrient Distribution</h3>
-        <div className="macro-bars">
-          <div className="macro-bar">
-            <div className="bar-label">Protein</div>
-            <div className="bar-container">
-              <div
-                className="bar-fill protein-bar"
-                style={{
-                  width: `${(dietPlan.summary.macros.protein / (dietPlan.summary.macros.protein + dietPlan.summary.macros.carbs + dietPlan.summary.macros.fats)) * 100}%`,
-                }}
-              ></div>
-            </div>
-            <div className="bar-value">{dietPlan.summary.macros.protein}g</div>
-          </div>
-          <div className="macro-bar">
-            <div className="bar-label">Carbs</div>
-            <div className="bar-container">
-              <div
-                className="bar-fill carbs-bar"
-                style={{
-                  width: `${(dietPlan.summary.macros.carbs / (dietPlan.summary.macros.protein + dietPlan.summary.macros.carbs + dietPlan.summary.macros.fats)) * 100}%`,
-                }}
-              ></div>
-            </div>
-            <div className="bar-value">{dietPlan.summary.macros.carbs}g</div>
-          </div>
-          <div className="macro-bar">
-            <div className="bar-label">Fats</div>
-            <div className="bar-container">
-              <div
-                className="bar-fill fats-bar"
-                style={{
-                  width: `${(dietPlan.summary.macros.fats / (dietPlan.summary.macros.protein + dietPlan.summary.macros.carbs + dietPlan.summary.macros.fats)) * 100}%`,
-                }}
-              ></div>
-            </div>
-            <div className="bar-value">{dietPlan.summary.macros.fats}g</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Download Section */}
-      <div className="actions">
-        <button onClick={() => navigate('/')} className="btn-primary">
-          Create New Plan
-        </button>
       </div>
     </div>
   );
